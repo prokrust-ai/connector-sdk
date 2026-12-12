@@ -150,6 +150,34 @@ mod tests {
     }
 
     #[test]
+    fn profile_request_uses_numeric_enums_recursively() {
+        use crate::prokrust::profile::v1::{
+            MetricKind, MetricRequest, ProfileMode, StartTableProfileRequest,
+        };
+
+        let message = "prokrust.profile.v1.StartTableProfileRequest";
+        let request = StartTableProfileRequest {
+            mode: ProfileMode::Sample.into(),
+            metrics: vec![MetricRequest {
+                kind: MetricKind::RowCount.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            canonical_payload(message, &request).unwrap(),
+            br#"{"metrics":[{"kind":1}],"mode":2}"#
+        );
+        let encoded = encode_artifact(message, &request).unwrap();
+        let decoded: StartTableProfileRequest = decode_artifact(message, &encoded).unwrap();
+        assert_eq!(decoded, request);
+        assert!(matches!(
+            canonical_payload(message, &json!({"mode":"UNKNOWN_MODE"})),
+            Err(ArtifactError::Enum)
+        ));
+    }
+
+    #[test]
     fn identity_is_bound_and_dns_label_is_valid() {
         let mut identity = ConnectionIdentity {
             workspace_namespace_uid: "first".into(),

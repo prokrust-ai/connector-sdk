@@ -1,12 +1,33 @@
 #!/usr/bin/env python3
-"""Check source documentation for the provider runtime API."""
+"""Check the pinned connector and profile bindings, examples and enum metadata."""
+import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVICES = {"prokrust.connector.v1.ConnectorService"}
+SERVICES = {
+    "prokrust.connector.v1.ConnectorService": "provider",
+    "prokrust.profile.v1.TableProfileService": "installation",
+}
+PACKAGES = {name.rsplit(".", 1)[0] for name in SERVICES}
+
+
+def module():
+    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    commit = manifest["package"]["metadata"]["buf"]["commit"]
+    if not re.fullmatch(r"[0-9a-f]{32}", commit):
+        raise ValueError("Expected a full Buf commit ID")
+    for dep, plugin in (("messages", "anthropics_buffa"), ("services", "connectrpc_rust")):
+        binding = manifest["dependencies"][dep]
+        if (binding["package"] != f"prokrust_connector-api_{plugin}"
+                or binding["registry-index"] != "sparse+https://buf.build/gen/cargo/public/"
+                or not re.fullmatch(r"=\d+\.\d+\.\d+-\d{14}-" + commit[:12] + r"\.\d+", binding["version"])):
+            raise ValueError(f"Pin {dep} to the public SDK generated for {commit}")
+    return f"buf.build/prokrust/connector-api:{commit}"
 
 
 def checked_comment(locations, path, name):
@@ -23,7 +44,7 @@ def check_reference(descriptor, image):
         package = file["package"]
         if not package.startswith("prokrust."):
             continue
-        if package != "prokrust.connector.v1":
+        if package not in PACKAGES:
             raise ValueError(f"Unexpected API package {package}")
         locations = {tuple(entry["path"]): entry.get("leadingComments", "")
                      for entry in file["sourceCodeInfo"]["location"] if "path" in entry}
@@ -32,10 +53,12 @@ def check_reference(descriptor, image):
                 types[f".{package}.{item['name']}"] = (item, locations, [number, i])
         for i, service in enumerate(file.get("service", [])):
             name = f"{package}.{service['name']}"
-            if "@audience provider" not in checked_comment(locations, [6, i], name):
-                raise ValueError(f"Missing provider audience for {name}")
+            comment = checked_comment(locations, [6, i], name)
+            audiences = [line.strip() for line in comment.splitlines() if line.strip().startswith("@audience")]
+            if name not in SERVICES or audiences != [f"@audience {SERVICES[name]}"]:
+                raise ValueError(f"Unexpected service or audience for {name}")
             services[name] = (service, locations, [6, i])
-    if services.keys() != SERVICES:
+    if services.keys() != SERVICES.keys():
         raise ValueError(f"Unexpected service set: {services.keys()}")
     remaining = set()
     methods = 0
@@ -72,8 +95,37 @@ def check_reference(descriptor, image):
     print(f"Verified {methods} public method descriptions and example pairs, and {len(checked)} reachable types")
 
 
+def metadata(descriptor):
+    messages, enums = {}, {}
+
+    def walk(parent, message_list, enum_list):
+        for enum in enum_list:
+            enums[parent + "." + enum["name"]] = {v["name"]: v["number"] for v in enum["value"]}
+        for message in message_list:
+            name = parent + "." + message["name"]
+            messages[name] = {f["jsonName"]: f["typeName"].lstrip(".")
+                              for f in message.get("field", []) if f.get("typeName")}
+            walk(name, message.get("nestedType", []), message.get("enumType", []))
+
+    for file in descriptor["file"]:
+        walk(file["package"], file.get("messageType", []), file.get("enumType", []))
+    if not messages or not enums:
+        raise ValueError("Missing connector descriptor metadata")
+    return json.dumps({"messages": messages, "enums": enums}, sort_keys=True, separators=(",", ":")) + "\n"
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update", action="store_true", help="Write canonical ProtoJSON enum metadata")
+    options = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         image = Path(temp) / "protocol.json"
-        subprocess.run(["buf", "build", "--as-file-descriptor-set", "-o", str(image)], cwd=ROOT, check=True)
-        check_reference(json.loads(image.read_bytes()), image)
+        subprocess.run(["buf", "build", module(), "--as-file-descriptor-set", "-o", str(image)], check=True)
+        descriptor = json.loads(image.read_bytes())
+        check_reference(descriptor, image)
+    path = ROOT / "src/generated/json_types.json"
+    expected = metadata(descriptor)
+    if options.update:
+        path.write_text(expected)
+    elif path.read_text() != expected:
+        raise SystemExit("Stale enum metadata. Run python3 protocol/scripts/check-reference.py --update")

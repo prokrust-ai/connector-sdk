@@ -18,28 +18,25 @@ validation, protobuf source examples, enum metadata and the synthetic Pod
 deletion fixture. Use `cargo test --locked --features controller --lib` to
 iterate on the controller alone.
 
-## Change the provider protocol
+## Update the protocol
 
-Edit [connector.proto](protocol/proto/prokrust/connector/v1/connector.proto).
-Keep field numbers stable and reserve removed numbers and names. Document
-each method, message, field, enum and enum value. Give each method a
-ProtoJSON request and response with the `@request` and `@response` directives.
-Describe the event shown for streaming responses and keep the
-`@audience provider` service directive.
+Choose a reviewed commit from the [connector schema](https://buf.build/prokrust/connector-api).
+In [protocol/Cargo.toml](protocol/Cargo.toml), pin its full commit ID and
+the corresponding Buffa and Connect for Rust versions from the public
+[Cargo registry](https://buf.build/docs/bsr/generated-sdks/cargo/). Keep
+the registry index on both dependencies so consumers can build from Git.
 
 ```sh
-(cd protocol && buf format -w && buf lint && buf build)
-python3 protocol/scripts/check-reference.py
-python3 protocol/scripts/generate.py
-cargo test --locked --workspace --all-features
+cargo check --workspace
+python3 protocol/scripts/check-reference.py --update
+sh scripts/check.sh
 ```
 
-Generation uses the remote Buf plugins and revisions in
-`protocol/buf.gen.yaml`. Review the generated Rust bindings and enum metadata
-with the source changes. For a local metadata comparison without remote
-generation, use `python3 protocol/scripts/generate.py --check-metadata`.
-The protocol tests pin canonical ProtoJSON bytes and the identities used
-for mutual TLS.
+Review the lockfile and the updated enum metadata. The reference check
+decodes the examples for both services and verifies their public audiences.
+The protocol uses numeric enum values for canonical ProtoJSON artifacts,
+including nested messages and repeated fields. The tests pin these bytes
+and the identities used for mutual TLS.
 
 ## Change a controller condition
 
