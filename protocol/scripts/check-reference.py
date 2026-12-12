@@ -23,11 +23,11 @@ def module():
         raise ValueError("Expected a full Buf commit ID")
     for dep, plugin in (("messages", "anthropics_buffa"), ("services", "connectrpc_rust")):
         binding = manifest["dependencies"][dep]
-        if (binding["package"] != f"prokrust_connector-api_{plugin}"
+        if (binding["package"] != f"prokrust_connector_{plugin}"
                 or binding["registry-index"] != "sparse+https://buf.build/gen/cargo/public/"
                 or not re.fullmatch(r"=\d+\.\d+\.\d+-\d{14}-" + commit[:12] + r"\.\d+", binding["version"])):
             raise ValueError(f"Pin {dep} to the public SDK generated for {commit}")
-    return f"buf.build/prokrust/connector-api:{commit}"
+    return f"buf.build/prokrust/connector:{commit}"
 
 
 def checked_comment(locations, path, name):

@@ -20,7 +20,7 @@ iterate on the controller alone.
 
 ## Update the protocol
 
-Choose a reviewed commit from the [connector schema](https://buf.build/prokrust/connector-api).
+Choose a reviewed commit from the [connector schema](https://buf.build/prokrust/connector).
 In [protocol/Cargo.toml](protocol/Cargo.toml), pin its full commit ID and
 the corresponding Buffa and Connect for Rust versions from the public
 [Cargo registry](https://buf.build/docs/bsr/generated-sdks/cargo/). Keep
