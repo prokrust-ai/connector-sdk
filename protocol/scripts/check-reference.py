@@ -54,8 +54,10 @@ def check_reference(descriptor, image):
         for i, service in enumerate(file.get("service", [])):
             name = f"{package}.{service['name']}"
             comment = checked_comment(locations, [6, i], name)
-            audiences = [line.strip() for line in comment.splitlines() if line.strip().startswith("@audience")]
-            if name not in SERVICES or audiences != [f"@audience {SERVICES[name]}"]:
+            audiences = re.findall(r"^\s*\*\*Audience\*\* (\w+)$", comment, re.MULTILINE)
+            # The pinned release predates the Markdown examples on main.
+            audiences += re.findall(r"^\s*@audience (\w+)$", comment, re.MULTILINE)
+            if name not in SERVICES or [a.lower() for a in audiences] != [SERVICES[name]]:
                 raise ValueError(f"Unexpected service or audience for {name}")
             services[name] = (service, locations, [6, i])
     if services.keys() != SERVICES.keys():
@@ -67,13 +69,16 @@ def check_reference(descriptor, image):
         for i, method in enumerate(service["method"]):
             name = f"{service_name}/{method['name']}"
             comment = checked_comment(locations, path + [2, i], name)
-            lines = [line.strip() for line in comment.splitlines()]
-            if not any(line and not line.startswith("@") for line in lines):
+            lines = "\n".join(line.strip() for line in comment.splitlines())
+            if lines.startswith(("**Request**", "**Response**", "@", "```")):
                 raise ValueError(f"Missing method purpose: {name}")
-            for directive, field in (("@request", "inputType"), ("@response", "outputType")):
-                examples = [line[len(directive) + 1:] for line in lines if line.startswith(directive + " ")]
+            for label, field in (("Request", "inputType"), ("Response", "outputType")):
+                heading = f"**{label}**"
+                pattern = re.escape(heading) + r"\n\n```json\n([\s\S]*?)\n```$"
+                examples = re.findall("^" + pattern, lines, re.MULTILINE)
+                examples += re.findall(r"^@" + label.lower() + r" (.+)$", lines, re.MULTILINE)
                 if len(examples) != 1 or not isinstance(json.loads(examples[0]), dict):
-                    raise ValueError(f"Expected one {directive} JSON object: {name}")
+                    raise ValueError(f"Expected one {label} JSON object: {name}")
                 target = method[field]
                 remaining.add(target)
                 subprocess.run(["buf", "convert", str(image), "--type", target.lstrip("."),
