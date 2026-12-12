@@ -1,8 +1,8 @@
 Prokrust connector SDK and provider protocol
 Copyright 2026 Prokrust contributors
 
-The Rust bindings in protocol/src/generated were generated from Prokrust's
-connector.proto using Buffa and Connect for Rust, both under Apache-2.0.
+The protocol crate uses the Buf Schema Registry's generated Rust bindings
+for the Prokrust connector schema. Buffa and Connect for Rust use Apache-2.0.
 
 Buffa
 Copyright 2026 Anthropic, PBC

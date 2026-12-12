@@ -1,14 +1,20 @@
-//! Provider wire contract, canonical encoding and connector identities.
-#![allow(non_camel_case_types)]
-// Generated code follows the pinned generator, including its lint conventions.
-#[allow(clippy::derivable_impls, clippy::match_single_binding)]
+//! Connector and table profile wire contracts, canonical encoding and identities.
+//! Keep the service and message paths stable across generated SDK versions.
 pub mod prokrust {
     pub mod connector {
         pub mod v1 {
-            include!("generated/prokrust.connector.v1.rs");
-            include!("generated/connect/prokrust.connector.v1.rs");
+            pub use messages::prokrust::connector::v1::*;
+            pub use services::prokrust::connector::v1::*;
+        }
+    }
+
+    pub mod profile {
+        pub mod v1 {
+            pub use messages::prokrust::profile::v1::*;
+            pub use services::prokrust::profile::v1::*;
         }
     }
 }
+
 mod canonical;
 pub use canonical::*;

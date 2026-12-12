@@ -1,17 +1,20 @@
 # Prokrust connector SDK
 
 Build a Rust data connector that serves one connection over Connect RPC and
-reconciles its Kubernetes runtime. The workspace includes the provider wire
-contract and the generated Rust bindings used by the SDK.
+reconciles its Kubernetes runtime. The protocol crate reexports the Rust
+bindings for ConnectorService and TableProfileService from the
+[public connector schema](https://buf.build/prokrust/connector-api) at `v0.3.0-rc.2`.
 
 | Package | Version | Entry point |
 | --- | --- | --- |
 | `prokrust-connector-sdk` | `0.4.0-rc.2` | [Runtime and controller](src/lib.rs) |
-| `prokrust-connector-proto` | `0.2.0-rc.1` | [ConnectorService and examples](protocol/proto/prokrust/connector/v1/connector.proto) |
+| `prokrust-connector-proto` | `0.3.0-rc.2` | [Wire types and canonical encoding](protocol/src/lib.rs) |
 
 Both packages use an exact Git revision. Cargo retrieves the protocol from
-the same checkout. The generated code is included, so building a provider
-requires neither a schema generator nor a package registry account.
+the same checkout and the generated crates from Buf's public registry.
+The [protocol manifest](protocol/Cargo.toml) pins both crates to one
+schema commit. Building a provider requires no Buf account, CLI or
+additional Cargo configuration.
 
 ## Start with the SDK
 
@@ -31,8 +34,8 @@ cargo add prokrust-connector-sdk --git https://github.com/prokrust-ai/connector-
 ```
 
 Commit the provider's `Cargo.toml` and `Cargo.lock` together. Use
-`prokrust_connector_sdk::wire` for generated messages and
-`prokrust_connector_sdk::protocol` for canonical encoding and identity helpers.
+`prokrust_connector-api_sdk::wire` for generated messages and
+`prokrust_connector-api_sdk::protocol` for canonical encoding and identity helpers.
 
 | Feature | Use |
 | --- | --- |
@@ -91,7 +94,7 @@ The harness replaces artifact storage. The source itself still runs its
 normal code, including any network requests.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checks, protocol
-regeneration, chart conformance and status reference export.
+updates, chart conformance and status reference export.
 
 ## License
 
