@@ -3,7 +3,7 @@
 Build a Rust data connector that serves one connection over Connect RPC and
 reconciles its Kubernetes runtime. The protocol crate reexports the Rust
 bindings for ConnectorService and TableProfileService from the
-[public connector schema](https://buf.build/prokrust/connector-api) at `v0.3.0-rc.2`.
+[public connector schema](https://buf.build/prokrust/connector) at `v0.3.0-rc.2`.
 
 | Package | Version | Entry point |
 | --- | --- | --- |
@@ -34,8 +34,8 @@ cargo add prokrust-connector-sdk --git https://github.com/prokrust-ai/connector-
 ```
 
 Commit the provider's `Cargo.toml` and `Cargo.lock` together. Use
-`prokrust_connector-api_sdk::wire` for generated messages and
-`prokrust_connector-api_sdk::protocol` for canonical encoding and identity helpers.
+`prokrust_connector_sdk::wire` for generated messages and
+`prokrust_connector_sdk::protocol` for canonical encoding and identity helpers.
 
 | Feature | Use |
 | --- | --- |

@@ -8,12 +8,12 @@ repository = "https://github.com/prokrust-ai/connector-sdk"
 publish = false
 
 [package.metadata.buf]
-commit = "78279f59d05f495ca66d656977f9c401"
+commit = "ba9a101fc8cd48f8a7738af67322992c"
 
 [dependencies]
 # A Git dependency's .cargo/config.toml is not loaded by its consumers.
-messages = { package = "prokrust_connector-api_anthropics_buffa", version = "=0.9.1-20261212213947-78279f59d05f.1", registry-index = "sparse+https://buf.build/gen/cargo/public/" }
-services = { package = "prokrust_connector-api_connectrpc_rust", version = "=0.9.0-20261212213947-78279f59d05f.3", registry-index = "sparse+https://buf.build/gen/cargo/public/" }
+messages = { package = "prokrust_connector_anthropics_buffa", version = "=0.9.1-20261212222051-ba9a101fc8cd.1", registry-index = "sparse+https://buf.build/gen/cargo/public/" }
+services = { package = "prokrust_connector_connectrpc_rust", version = "=0.9.0-20261212222051-ba9a101fc8cd.3", registry-index = "sparse+https://buf.build/gen/cargo/public/" }
 serde = "1"
 serde_json = "1"
 serde_json_canonicalizer = "0.3.2"
