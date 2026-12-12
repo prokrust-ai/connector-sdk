@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain
+      - name: Install Buf 1.76.0
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-Linux-x86_64 -o buf
+          echo 'a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8  buf' | sha256sum --check
+          chmod +x buf
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Test SDK, protocol and fixtures
+        run: sh scripts/check.sh
