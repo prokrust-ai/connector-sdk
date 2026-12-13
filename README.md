@@ -61,6 +61,15 @@ Commit the provider's `Cargo.toml` and `Cargo.lock` together. Use
 The [Synthetic connector](https://github.com/prokrust-ai/connector-synthetic)
 provides a deterministic example without external source credentials.
 
+## Controller workspace scope
+
+Render `workspaceRbacBindings` in the controller's `settings.json` from the
+same list of namespace names the chart uses for its workspace RoleBindings.
+An empty list disables reconciliation in every workspace. The controller
+checks enrollment before listing connections, including those being drained.
+Kubernetes still enforces access and the controller reports failures for
+configured workspaces.
+
 ## Runtime behavior
 
 - The runtime listens on port 8443 for Connect and 8081 for health checks.
