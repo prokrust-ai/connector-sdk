@@ -61,6 +61,15 @@ Commit the provider's `Cargo.toml` and `Cargo.lock` together. Use
 The [Synthetic connector](https://github.com/prokrust-ai/connector-synthetic)
 provides a deterministic example without external source credentials.
 
+## Controller workspace scope
+
+Render `workspaceRbacBindings` in the controller's `settings.json` from the
+same list of namespace names the chart uses for its workspace RoleBindings.
+An empty list disables reconciliation in every workspace. The controller
+checks enrollment before listing connections, including those being drained.
+Kubernetes still enforces access and the controller reports failures for
+configured workspaces.
+
 ## Runtime behavior
 
 - The runtime listens on port 8443 for Connect and 8081 for health checks.
@@ -95,6 +104,15 @@ normal code, including any network requests.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checks, protocol
 updates, chart conformance and status reference export.
+
+## Releases
+
+To cut a release candidate, merge `main` into `pre-release` through a pull
+request using a merge commit. For a stable release, merge `main` into
+`release` the same way. [Promotion](.github/workflows/promote.yml) tags
+the tested `main` commit. [Publication](.github/workflows/publish.yml) creates
+a GitHub Release for the SDK. Keep dependencies pinned to the full Git commit.
+This library ships without a container image, Helm chart or crates.io package.
 
 ## License
 
