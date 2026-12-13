@@ -6,16 +6,18 @@ wire contract and controller behavior covered by focused tests.
 
 ## Run the checks
 
-Install rustup, Python 3.12 or newer and Go 1.23 or newer.
-The default checks use public dependencies and local fixtures.
+Install rustup, Python 3.12 or newer, Go 1.23 or newer and Helm 3.19.
+For the admission tests, put the synthetic provider next to the SDK.
+To reproduce the CI fixture in a fresh checkout, run
+`git clone --depth 1 --branch v1.6.0 https://github.com/prokrust-ai/connector-synthetic ../connector-synthetic`.
 
 ```sh
 sh scripts/check.sh
 ```
 
-This checks fresh dependency resolution, formatting, Clippy, default and
-all-feature Rust tests, status reference pins and the synthetic Pod deletion
-fixture. Use `cargo test --locked --features controller --lib` to iterate on
+This checks fresh dependency resolution, formatting, Clippy, a default-feature build,
+all-feature Rust tests, status references and rendered synthetic admission
+policies. Use `cargo test --locked --features controller --lib` to iterate on
 the controller alone.
 
 ## Update the protocol dependency
@@ -61,7 +63,9 @@ The exporter verifies the provider's SDK pin and exports the committed
 SDK tree into a temporary directory. It checks the provider's lockfile
 against the SDK version and its protocol dependency, including both Git
 repositories and full revisions. It checks the catalog, renders the provider
-CRD and runs the drain fixture. The resulting chart reference
+CRD and adds its kind and single served API version to the pinned catalog.
+The SDK controller test verifies the catalog against the drain fixture.
+The resulting chart reference
 records the SDK repository, revision, version and catalog SHA-256. Use
 `--output-dir DIR` for a separate copy. Run the provider's own package
 checks after regeneration.

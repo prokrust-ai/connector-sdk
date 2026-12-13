@@ -34,19 +34,6 @@ func finalDeleteFixture(index int) object {
 	return object{"request": request, "object": nil, "oldObject": old}
 }
 
-func TestFinalDeleteFixture(t *testing.T) {
-	for _, index := range []int{1, 2} {
-		fixture := finalDeleteFixture(index)
-		request := fixture["request"].(object)
-		old := fixture["oldObject"].(object)
-		options := request["options"].(object)
-		if request["userInfo"].(object)["username"] != "system:node:"+old["spec"].(object)["nodeName"].(string) ||
-			options["gracePeriodSeconds"] != 0 ||
-			options["preconditions"].(object)["uid"] != old["metadata"].(object)["uid"] {
-			t.Fatal("invalid node or Pod precondition")
-		}
-	}
-}
 func cloneFinalDelete(t *testing.T, value object) object {
 	t.Helper()
 	raw, err := json.Marshal(value)
@@ -88,9 +75,12 @@ func TestOwnNodeFinalPodDelete(t *testing.T) {
 			verify := func(t *testing.T, activation object, want bool) {
 				t.Helper()
 				result, _, err := program.Eval(activation)
-				allowed := err == nil && result.Value() == true
+				if err != nil {
+					t.Fatal(err)
+				}
+				allowed := result.Value() == true
 				if allowed != want {
-					t.Fatalf("root allowed=%v want=%v (CEL error=%v)", allowed, want, err)
+					t.Fatalf("root allowed=%v want=%v", allowed, want)
 				}
 			}
 

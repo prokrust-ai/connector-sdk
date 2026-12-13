@@ -1362,25 +1362,7 @@ mod tests {
         });
         let bytes = serde_json::to_string_pretty(&reference).unwrap() + "\n";
         if let Some(out) = std::env::var_os("PROKRUST_CONNECTOR_REFERENCE_OUT") {
-            if let Some(crd) = std::env::var_os("PROKRUST_CONNECTOR_REFERENCE_CRD") {
-                assert_eq!(bytes, include_str!("../reference/connector-status.json"));
-                let resource: k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition =
-                    serde_yaml::from_slice(&std::fs::read(crd).unwrap()).unwrap();
-                let served: Vec<_> = resource.spec.versions.iter().filter(|v| v.served).collect();
-                assert_eq!(
-                    served.len(),
-                    1,
-                    "choose a served version explicitly if the CRD gains another"
-                );
-                reference["apiVersion"] =
-                    json!(format!("{}/{}", resource.spec.group, served[0].name));
-                reference["kind"] = json!(resource.spec.names.kind);
-            }
-            std::fs::write(
-                out,
-                serde_json::to_string_pretty(&reference).unwrap() + "\n",
-            )
-            .unwrap();
+            std::fs::write(out, bytes).unwrap();
         } else {
             assert_eq!(bytes, include_str!("../reference/connector-status.json"));
         }

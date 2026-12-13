@@ -18,11 +18,36 @@ class PinnedStatusTest(unittest.TestCase):
         self.revision = "a" * 40
         self.sdk = exporter.toml(exporter.SDK / "Cargo.toml")
         self.version = self.sdk["package"]["version"]
-        self.dependency = {"git": exporter.REPOSITORY, "rev": self.revision}
+        self.dependency = {"git": exporter.REPOSITORY, "rev": self.revision, "version": f"={self.version}"}
         self.manifest = {"dependencies": {exporter.PACKAGE: self.dependency}}
         self.packages = exporter.toml(exporter.SDK / "Cargo.lock")["package"]
         package, = (p for p in self.packages if p["name"] == exporter.PACKAGE)
         package["source"] = f"git+{exporter.REPOSITORY}?rev={self.revision}#{self.revision}"
+
+    def test_rendered_connection_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            chart = Path(tmp) / "source"
+            (chart / "templates").mkdir(parents=True)
+            (chart / "Chart.yaml").write_text("apiVersion: v2\nname: example\nversion: 1.0.0\n")
+            template = chart / "templates/connection.yaml"
+            crd = """apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: examples.sources.example
+spec:
+  group: sources.example
+  names: {kind: Example}
+  versions:
+    - {name: v1, served: false}
+    - {name: "{{ .Chart.Name }}", served: true}
+"""
+            template.write_text(crd)
+            self.assertEqual(exporter.connection_type(chart, Path(tmp) / "one"),
+                             {"apiVersion": "sources.example/example", "kind": "Example"})
+            for old, new in (("true", "false"), ("false", "true")):
+                template.write_text(crd.replace(old, new))
+                with self.assertRaisesRegex(ValueError, "exactly one served"):
+                    exporter.connection_type(chart, Path(tmp) / new)
 
     def test_exact_sources(self):
         for manifest, name, repository in (
