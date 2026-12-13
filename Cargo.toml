@@ -62,7 +62,6 @@ x509-parser = "=0.18.1"
 libc = "=0.2.191"
 
 [dev-dependencies]
-serde_yaml = "=0.9.34"
 tokio = { version = "=1.53.2", features = ["io-util"] }
 
 [lints.rust]

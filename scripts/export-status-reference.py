@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Render a provider's CRD and replay its status writer from the locked SDK commit."""
+"""Combine a provider's rendered CRD with the locked SDK status catalog."""
 import argparse
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -18,7 +18,6 @@ PROTOCOL_REPOSITORY = "https://github.com/prokrust-ai/connector-proto"
 PACKAGE = "prokrust-connector-sdk"
 PROTOCOL = "prokrust-connector-proto"
 CATALOG = Path("reference/connector-status.json")
-FIXTURE = "controller::tests::closing_admission_publishes_control_epoch_without_hiding_draining_runtime"
 
 
 def toml(path):
@@ -36,14 +35,14 @@ def locked_pin(manifest, packages, name, repository):
     if len(matches) != 1 or matches[0].get("source") != expected:
         raise ValueError(f"Cargo.lock must resolve one {name} at the pinned commit")
     version = matches[0]["version"]
-    if name == PROTOCOL and dependency.get("version") != f"={version}":
+    if dependency.get("version") != f"={version}":
         raise ValueError(f"Locked {name} version differs from the SDK pin")
     return revision, version
 
 
 def checkout_fixture(destination, revision, version, packages):
     # Cargo's Git checkouts include local bookkeeping. Export the committed
-    # tree so that ignored, untracked or modified source cannot affect replay.
+    # tree so that ignored, untracked or modified source cannot affect the result.
     git = ["git", "--no-replace-objects", "-C", str(SDK)]
     head = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
     if head != revision:
@@ -62,6 +61,23 @@ def checkout_fixture(destination, revision, version, packages):
     return hashlib.sha256(catalog).hexdigest()
 
 
+def connection_type(chart, scratch):
+    # Use Helm's YAML parser on the rendered template without a Python YAML dependency.
+    crds = shutil.copytree(chart, scratch / "crds")
+    (crds / "templates/identity.yaml").write_text(
+        '{{ include (print .Template.BasePath "/connection.yaml") . | fromYaml | toJson }}'
+    )
+    rendered = subprocess.check_output(["helm", "template", "reference", crds, "--show-only", "templates/identity.yaml"])
+    resource = json.loads(rendered.splitlines()[-1])
+    if resource["kind"] != "CustomResourceDefinition":
+        raise ValueError("Expected a connection CRD")
+    spec = resource["spec"]
+    served = [v["name"] for v in spec["versions"] if v["served"] is True]
+    if len(served) != 1:
+        raise ValueError("Expected exactly one served connection version")
+    return {"apiVersion": f"{spec['group']}/{served[0]}", "kind": spec["names"]["kind"]}
+
+
 def render_reference(provider, name, manifest):
     packages = toml(provider / "Cargo.lock")["package"]
     revision, version = locked_pin(manifest, packages, PACKAGE, REPOSITORY)
@@ -70,18 +86,8 @@ def render_reference(provider, name, manifest):
         scratch = Path(temp).resolve()
         sdk = scratch / "sdk"
         digest = checkout_fixture(sdk, revision, version, packages)
-        crd = scratch / "connection.yaml"
-        with crd.open("wb") as out:
-            subprocess.run(["helm", "template", "reference", chart, "--show-only", "templates/connection.yaml"],
-                           stdout=out, check=True)
-        result = scratch / "status.json"
-        target = Path(os.environ.get("CARGO_TARGET_DIR", provider / "target")).resolve()
-        env = os.environ | {"PROKRUST_CONNECTOR_REFERENCE_OUT": str(result),
-                            "PROKRUST_CONNECTOR_REFERENCE_CRD": str(crd),
-                            "CARGO_TARGET_DIR": str(target)}
-        subprocess.run(["cargo", "test", "--locked", "-p", PACKAGE, "--features", "controller",
-                        "--lib", FIXTURE, "--", "--exact"], cwd=sdk, env=env, check=True)
-        reference = json.loads(result.read_bytes())
+        reference = json.loads((sdk / CATALOG).read_bytes())
+        reference.update(connection_type(chart, scratch))
     reference["sdk"] = {"version": version, "repository": REPOSITORY,
                         "revision": revision, "catalogSha256": digest}
     return reference
