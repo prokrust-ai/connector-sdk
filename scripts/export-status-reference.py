@@ -14,6 +14,7 @@ import tomllib
 
 SDK = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/prokrust-ai/connector-sdk"
+PROTOCOL_REPOSITORY = "https://github.com/prokrust-ai/connector-proto"
 PACKAGE = "prokrust-connector-sdk"
 PROTOCOL = "prokrust-connector-proto"
 CATALOG = Path("reference/connector-status.json")
@@ -25,22 +26,22 @@ def toml(path):
         return tomllib.load(stream)
 
 
-def locked_revision(manifest, packages):
-    dependency = manifest["dependencies"][PACKAGE]
+def locked_pin(manifest, packages, name, repository):
+    dependency = manifest["dependencies"][name]
     revision = dependency.get("rev", "")
-    if dependency.get("git") != REPOSITORY or not re.fullmatch("[0-9a-f]{40}", revision):
-        raise ValueError(f"Pin {PACKAGE} to a full commit at {REPOSITORY}")
-    expected = f"git+{REPOSITORY}?rev={revision}#{revision}"
-    pins = {}
-    for name in (PACKAGE, PROTOCOL):
-        matches = [p for p in packages if p["name"] == name]
-        if len(matches) != 1 or matches[0].get("source") != expected:
-            raise ValueError(f"Cargo.lock must resolve one {name} at the pinned SDK commit")
-        pins[name] = matches[0]["version"]
-    return revision, pins
+    if dependency.get("git") != repository or not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError(f"Pin {name} to a full commit at {repository}")
+    expected = f"git+{repository}?rev={revision}#{revision}"
+    matches = [p for p in packages if p["name"] == name]
+    if len(matches) != 1 or matches[0].get("source") != expected:
+        raise ValueError(f"Cargo.lock must resolve one {name} at the pinned commit")
+    version = matches[0]["version"]
+    if name == PROTOCOL and dependency.get("version") != f"={version}":
+        raise ValueError(f"Locked {name} version differs from the SDK pin")
+    return revision, version
 
 
-def checkout_fixture(destination, revision, pins):
+def checkout_fixture(destination, revision, version, packages):
     # Cargo's Git checkouts include local bookkeeping. Export the committed
     # tree so that ignored, untracked or modified source cannot affect replay.
     git = ["git", "--no-replace-objects", "-C", str(SDK)]
@@ -50,22 +51,25 @@ def checkout_fixture(destination, revision, pins):
     data = subprocess.check_output(git + ["archive", "--format=tar", revision])
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         archive.extractall(destination, filter="data")
-    for name, root in ((PACKAGE, destination), (PROTOCOL, destination / "protocol")):
-        package = toml(root / "Cargo.toml")["package"]
-        if (package["name"], package["version"]) != (name, pins[name]):
-            raise ValueError(f"Locked {name} version differs from the pinned source")
+    manifest = toml(destination / "Cargo.toml")
+    package = manifest["package"]
+    if (package["name"], package["version"]) != (PACKAGE, version):
+        raise ValueError(f"Locked {PACKAGE} version differs from the pinned source")
+    locked_pin(manifest, packages, PROTOCOL, PROTOCOL_REPOSITORY)
     catalog = (destination / CATALOG).read_bytes()
     if catalog != (SDK / CATALOG).read_bytes():
         raise ValueError("Status catalog differs from the pinned SDK commit")
     return hashlib.sha256(catalog).hexdigest()
 
 
-def render_reference(provider, name, revision, pins):
+def render_reference(provider, name, manifest):
+    packages = toml(provider / "Cargo.lock")["package"]
+    revision, version = locked_pin(manifest, packages, PACKAGE, REPOSITORY)
     chart = provider / "charts" / f"prokrust-{name}-crds"
     with tempfile.TemporaryDirectory() as temp:
         scratch = Path(temp).resolve()
         sdk = scratch / "sdk"
-        digest = checkout_fixture(sdk, revision, pins)
+        digest = checkout_fixture(sdk, revision, version, packages)
         crd = scratch / "connection.yaml"
         with crd.open("wb") as out:
             subprocess.run(["helm", "template", "reference", chart, "--show-only", "templates/connection.yaml"],
@@ -78,7 +82,7 @@ def render_reference(provider, name, revision, pins):
         subprocess.run(["cargo", "test", "--locked", "-p", PACKAGE, "--features", "controller",
                         "--lib", FIXTURE, "--", "--exact"], cwd=sdk, env=env, check=True)
         reference = json.loads(result.read_bytes())
-    reference["sdk"] = {"version": pins[PACKAGE], "repository": REPOSITORY,
+    reference["sdk"] = {"version": version, "repository": REPOSITORY,
                         "revision": revision, "catalogSha256": digest}
     return reference
 
@@ -95,8 +99,7 @@ def main():
     if not match:
         parser.error("Expected a prokrust-connector-<provider> crate")
     name = match[1]
-    revision, pins = locked_revision(manifest, toml(provider / "Cargo.lock")["package"])
-    reference = render_reference(provider, name, revision, pins)
+    reference = render_reference(provider, name, manifest)
     version = reference["apiVersion"].split("/")[1]
     directory = args.output_dir or provider / "charts" / f"connector-{name}" / "files/reference"
     path = directory / f"{reference['kind'].lower()}-{version}.json"
