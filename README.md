@@ -96,6 +96,15 @@ normal code, including any network requests.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checks, protocol
 updates, chart conformance and status reference export.
 
+## Releases
+
+To cut a release candidate, merge `main` into `pre-release` through a pull
+request using a merge commit. For a stable release, merge `main` into
+`release` the same way. [Promotion](.github/workflows/promote.yml) tags
+the tested `main` commit. [Publication](.github/workflows/publish.yml) creates
+a GitHub Release for the SDK. Keep dependencies pinned to the full Git commit.
+This library ships without a container image, Helm chart or crates.io package.
+
 ## License
 
 [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
