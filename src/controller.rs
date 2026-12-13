@@ -1,5 +1,7 @@
 //! Installation-scoped reconciliation for external connection pools.
 mod status_reference;
+#[cfg(test)]
+mod workspace_tests;
 use status_reference::Outcome;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,6 +48,8 @@ struct Settings {
     runtime_image: String,
     descriptor_digest: String,
     runtime_service_account_name: String,
+    /// Exact namespaces used to render this provider's workspace RoleBindings.
+    workspace_rbac_bindings: BTreeSet<String>,
     /// Installer-selected audience. Connection authors cannot select token audiences or paths.
     #[serde(default)]
     runtime_source_token_audience: Option<String>,
@@ -262,6 +266,9 @@ impl Controller {
 
     async fn workspace(&self, namespace: &Namespace, ready: bool) -> Result<()> {
         let name = namespace.name_any();
+        if !self.settings.workspace_rbac_bindings.contains(&name) {
+            return Ok(());
+        }
         let api = Api::namespaced_with(self.client.clone(), &name, &self.connection);
         let mut cursor = None;
         loop {
