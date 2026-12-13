@@ -7,7 +7,7 @@ bindings for ConnectorService and TableProfileService from the
 
 | Package | Version | Entry point |
 | --- | --- | --- |
-| `prokrust-connector-sdk` | `0.4.0-rc.2` | [Runtime and controller](src/lib.rs) |
+| `prokrust-connector-sdk` | `0.4.0` | [Runtime and controller](src/lib.rs) |
 | `prokrust-connector-proto` | `0.3.0-rc.2` | [Wire types and canonical encoding](protocol/src/lib.rs) |
 
 Both packages use an exact Git revision. Cargo retrieves the protocol from
@@ -108,8 +108,10 @@ updates, chart conformance and status reference export.
 ## Releases
 
 To cut a release candidate, merge `main` into `pre-release` through a pull
-request using a merge commit. For a stable release, merge `main` into
-`release` the same way. [Promotion](.github/workflows/promote.yml) tags
+request using a merge commit. Before a stable release, update the SDK
+version in `Cargo.toml`, `Cargo.lock` and the table above on `main`.
+Cargo reads that version directly from the Git checkout. Then merge
+`main` into `release` the same way. [Promotion](.github/workflows/promote.yml) tags
 the tested `main` commit. [Publication](.github/workflows/publish.yml) creates
 a GitHub Release for the SDK. Keep dependencies pinned to the full Git commit.
 This library ships without a container image, Helm chart or crates.io package.
