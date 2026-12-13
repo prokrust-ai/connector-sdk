@@ -6,37 +6,32 @@ wire contract and controller behavior covered by focused tests.
 
 ## Run the checks
 
-Install rustup, Python 3.12 or newer, Go 1.23 or newer and Buf 1.76.0.
+Install rustup, Python 3.12 or newer and Go 1.23 or newer.
 The default checks use public dependencies and local fixtures.
 
 ```sh
 sh scripts/check.sh
 ```
 
-This checks formatting, Clippy, default and all-feature Rust tests, SDK pin
-validation, protobuf source examples, enum metadata and the synthetic Pod
-deletion fixture. Use `cargo test --locked --features controller --lib` to
-iterate on the controller alone.
+This checks fresh dependency resolution, formatting, Clippy, default and
+all-feature Rust tests, status reference pins and the synthetic Pod deletion
+fixture. Use `cargo test --locked --features controller --lib` to iterate on
+the controller alone.
 
-## Update the protocol
+## Update the protocol dependency
 
-Choose a reviewed commit from the [connector schema](https://buf.build/prokrust/connector).
-In [protocol/Cargo.toml](protocol/Cargo.toml), pin its full commit ID and
-the corresponding Buffa and Connect for Rust versions from the public
-[Cargo registry](https://buf.build/docs/bsr/generated-sdks/cargo/). Keep
-the registry index on both dependencies so consumers can build from Git.
+The [connector protocol repository](https://github.com/prokrust-ai/connector-proto)
+owns the schema, generated binding pins, examples and canonical encoding.
+Choose a reviewed release there. In [Cargo.toml](Cargo.toml), update
+`prokrust-connector-proto` to its exact package version and full Git commit.
 
 ```sh
-cargo check --workspace
-python3 protocol/scripts/check-reference.py --update
+cargo check
 sh scripts/check.sh
 ```
 
-Review the lockfile and the updated enum metadata. The reference check
-decodes the examples for both services and verifies their public audiences.
-The protocol uses numeric enum values for canonical ProtoJSON artifacts,
-including nested messages and repeated fields. The tests pin these bytes
-and the identities used for mutual TLS.
+Review and commit `Cargo.toml` and `Cargo.lock` together. Keep the SDK's
+`protocol` and `wire` reexports compatible with existing providers.
 
 ## Change a controller condition
 
@@ -62,10 +57,11 @@ python3 scripts/export-status-reference.py --provider ../connector-synthetic
 python3 scripts/export-status-reference.py --provider ../connector-synthetic --check
 ```
 
-The exporter checks the repository and full revision in the provider's
-manifest and lockfile. It exports the committed SDK tree into a temporary
-directory, checks both package versions and the catalog, renders the
-provider CRD, then runs the drain fixture. The resulting chart reference
+The exporter verifies the provider's SDK pin and exports the committed
+SDK tree into a temporary directory. It checks the provider's lockfile
+against the SDK version and its protocol dependency, including both Git
+repositories and full revisions. It checks the catalog, renders the provider
+CRD and runs the drain fixture. The resulting chart reference
 records the SDK repository, revision, version and catalog SHA-256. Use
 `--output-dir DIR` for a separate copy. Run the provider's own package
 checks after regeneration.

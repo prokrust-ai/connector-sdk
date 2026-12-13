@@ -1,20 +1,15 @@
 # Prokrust connector SDK
 
 Build a Rust data connector that serves one connection over Connect RPC and
-reconciles its Kubernetes runtime. The protocol crate reexports the Rust
-bindings for ConnectorService and TableProfileService from the
-[public connector schema](https://buf.build/prokrust/connector) at `v0.3.0-rc.2`.
+reconciles its Kubernetes runtime.
 
-| Package | Version | Entry point |
-| --- | --- | --- |
-| `prokrust-connector-sdk` | `0.4.0` | [Runtime and controller](src/lib.rs) |
-| `prokrust-connector-proto` | `0.3.0-rc.2` | [Wire types and canonical encoding](protocol/src/lib.rs) |
-
-Both packages use an exact Git revision. Cargo retrieves the protocol from
-the same checkout and the generated crates from Buf's public registry.
-The [protocol manifest](protocol/Cargo.toml) pins both crates to one
-schema commit. Building a provider requires no Buf account, CLI or
-additional Cargo configuration.
+The SDK pins [the connector protocol](https://github.com/prokrust-ai/connector-proto)
+by full Git commit and exact package version. That repository owns the
+[public connector schema](https://buf.build/prokrust/connector), canonical
+encoding and Rust bindings for ConnectorService and TableProfileService.
+Cargo fetches the protocol and its generated crates from public sources.
+Building a provider requires no Buf account, CLI or additional Cargo
+configuration.
 
 ## Start with the SDK
 
@@ -109,7 +104,7 @@ updates, chart conformance and status reference export.
 
 To cut a release candidate, merge `main` into `pre-release` through a pull
 request using a merge commit. Before a stable release, update the SDK
-version in `Cargo.toml`, `Cargo.lock` and the table above on `main`.
+version in `Cargo.toml` and `Cargo.lock` on `main`.
 Cargo reads that version directly from the Git checkout. Then merge
 `main` into `release` the same way. [Promotion](.github/workflows/promote.yml) tags
 the tested `main` commit. [Publication](.github/workflows/publish.yml) creates

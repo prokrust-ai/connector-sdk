@@ -1,4 +1,5 @@
 """Check the Git and catalog inputs before running any provider fixture."""
+import hashlib
 import importlib.util
 import io
 from pathlib import Path
@@ -15,50 +16,71 @@ spec.loader.exec_module(exporter)
 class PinnedStatusTest(unittest.TestCase):
     def setUp(self):
         self.revision = "a" * 40
-        self.source = f"git+{exporter.REPOSITORY}?rev={self.revision}#{self.revision}"
-        self.pins = {
-            exporter.PACKAGE: exporter.toml(exporter.SDK / "Cargo.toml")["package"]["version"],
-            exporter.PROTOCOL: exporter.toml(exporter.SDK / "protocol/Cargo.toml")["package"]["version"],
-        }
+        self.sdk = exporter.toml(exporter.SDK / "Cargo.toml")
+        self.version = self.sdk["package"]["version"]
         self.dependency = {"git": exporter.REPOSITORY, "rev": self.revision}
         self.manifest = {"dependencies": {exporter.PACKAGE: self.dependency}}
-        self.packages = [{"name": name, "source": self.source, "version": version}
-                         for name, version in self.pins.items()]
+        self.packages = exporter.toml(exporter.SDK / "Cargo.lock")["package"]
+        package, = (p for p in self.packages if p["name"] == exporter.PACKAGE)
+        package["source"] = f"git+{exporter.REPOSITORY}?rev={self.revision}#{self.revision}"
 
-    def test_exact_source(self):
-        self.assertEqual(exporter.locked_revision(self.manifest, self.packages), (self.revision, self.pins))
-        for index in range(2):
+    def test_exact_sources(self):
+        for manifest, name, repository in (
+            (self.manifest, exporter.PACKAGE, exporter.REPOSITORY),
+            (self.sdk, exporter.PROTOCOL, exporter.PROTOCOL_REPOSITORY),
+        ):
+            locked, = (p for p in self.packages if p["name"] == name)
+            dependency = manifest["dependencies"][name]
+            revision = dependency["rev"]
+            self.assertEqual(exporter.locked_pin(manifest, self.packages, name, repository),
+                             (revision, locked["version"]))
             for source in (
-                self.source.replace(self.revision, "b" * 40),
-                self.source.replace("#" + self.revision, "#" + "b" * 40),
-                self.source.replace("prokrust-ai", "example"),
+                locked["source"].replace(revision, "b" * 40),
+                locked["source"].replace("#" + revision, "#" + "b" * 40),
+                locked["source"].replace("prokrust-ai", "example"),
             ):
-                changed = list(self.packages)
-                changed[index] = changed[index] | {"source": source}
-                with self.assertRaises(ValueError):
-                    exporter.locked_revision(self.manifest, changed)
-        with self.assertRaises(ValueError):
-            exporter.locked_revision(self.manifest, self.packages + self.packages[:1])
-        self.dependency["rev"] = self.revision[:8]
-        with self.assertRaises(ValueError):
-            exporter.locked_revision(self.manifest, self.packages)
+                with self.subTest(name=name, source=source), self.assertRaises(ValueError):
+                    exporter.locked_pin(manifest, [locked | {"source": source}], name, repository)
+            with self.assertRaises(ValueError):
+                exporter.locked_pin(manifest, self.packages + [locked], name, repository)
+            dependency["rev"] = revision[:8]
+            with self.assertRaises(ValueError):
+                exporter.locked_pin(manifest, self.packages, name, repository)
+
+    def checkout(self, catalog, version=None):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w") as archive:
+            archive.add(exporter.SDK / "Cargo.toml", arcname="Cargo.toml")
+            entry = tarfile.TarInfo(str(exporter.CATALOG))
+            entry.size = len(catalog)
+            archive.addfile(entry, io.BytesIO(catalog))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            exporter.subprocess, "check_output", side_effect=[self.revision, data.getvalue()]
+        ):
+            return exporter.checkout_fixture(Path(tmp), self.revision, version or self.version, self.packages)
 
     def test_checkout_revision_and_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
-            destination = Path(tmp) / "sdk"
             with patch.object(exporter.subprocess, "check_output", return_value="b" * 40):
                 with self.assertRaisesRegex(ValueError, "SDK commit"):
-                    exporter.checkout_fixture(destination, self.revision, self.pins)
-            data = io.BytesIO()
-            with tarfile.open(fileobj=data, mode="w") as archive:
-                for name in ("Cargo.toml", "protocol/Cargo.toml"):
-                    archive.add(exporter.SDK / name, arcname=name)
-                fake = tarfile.TarInfo(str(exporter.CATALOG))
-                fake.size = 2
-                archive.addfile(fake, io.BytesIO(b"{}"))
-            with patch.object(exporter.subprocess, "check_output", side_effect=[self.revision, data.getvalue()]):
-                with self.assertRaisesRegex(ValueError, "catalog differs"):
-                    exporter.checkout_fixture(destination, self.revision, self.pins)
+                    exporter.checkout_fixture(Path(tmp), self.revision, self.version, self.packages)
+        with self.assertRaisesRegex(ValueError, "catalog differs"):
+            self.checkout(b"{}")
+        with self.assertRaisesRegex(ValueError, exporter.PACKAGE):
+            self.checkout(b"{}", version="0.0.0")
+        catalog = (exporter.SDK / exporter.CATALOG).read_bytes()
+        self.assertEqual(self.checkout(catalog), hashlib.sha256(catalog).hexdigest())
+
+    def test_provider_must_lock_the_protocol_from_the_committed_sdk_manifest(self):
+        protocol, = (p for p in self.packages if p["name"] == exporter.PROTOCOL)
+        source = protocol["source"]
+        protocol["source"] = f"git+{exporter.REPOSITORY}?rev={self.revision}#{self.revision}"
+        with self.assertRaisesRegex(ValueError, exporter.PROTOCOL):
+            self.checkout(b"{}")
+        protocol["source"] = source
+        protocol["version"] = "0.0.0"
+        with self.assertRaisesRegex(ValueError, exporter.PROTOCOL):
+            self.checkout(b"{}")
 
 
 if __name__ == "__main__":

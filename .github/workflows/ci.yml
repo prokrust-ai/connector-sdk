@@ -29,19 +29,15 @@ jobs:
               - 'Cargo.{toml,lock}'
               - 'rust-toolchain.toml'
               - 'src/**'
-              - 'protocol/{Cargo.toml,src/**}'
               - 'reference/**'
               - 'scripts/check.sh'
               - '!**/*.md'
+            resolve:
+              - 'Cargo.toml'
             status:
+              - 'Cargo.{toml,lock}'
               - 'scripts/{check.sh,*.py}'
               - 'reference/**'
-              - '!**/*.md'
-            protocol:
-              - 'protocol/Cargo.toml'
-              - 'protocol/scripts/**'
-              - 'protocol/src/generated/**'
-              - 'scripts/check.sh'
               - '!**/*.md'
             admission:
               - 'conformance/admission/**'
@@ -54,14 +50,6 @@ jobs:
       - name: Install the pinned Rust toolchain
         if: steps.paths.outputs.rust == 'true'
         run: rustup show active-toolchain
-      - name: Install Buf 1.76.0
-        if: steps.paths.outputs.protocol == 'true'
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-Linux-x86_64 -o buf
-          echo 'a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8  buf' | sha256sum --check
-          chmod +x buf
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Check affected components
         if: steps.paths.outputs.changes != '[]'
         env:
