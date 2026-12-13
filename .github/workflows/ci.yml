@@ -25,23 +25,21 @@ jobs:
         with:
           predicate-quantifier: some-with-excludes
           filters: |
-            rust:
-              - 'Cargo.{toml,lock}'
-              - 'rust-toolchain.toml'
-              - 'src/**'
-              - 'reference/**'
+            syntax:
               - 'scripts/check.sh'
+            rust:
+              - '{build.rs,Cargo.toml,Cargo.lock,rust-toolchain.toml}'
+              - '{src,tests,benches,examples,.cargo}/**'
+              - 'reference/connector-status.json'
               - '!**/*.md'
             resolve:
               - 'Cargo.toml'
             status:
               - 'Cargo.{toml,lock}'
-              - 'scripts/{check.sh,*.py}'
-              - 'reference/**'
-              - '!**/*.md'
+              - 'scripts/*.py'
+              - 'reference/connector-status.json'
             admission:
               - 'conformance/admission/**'
-              - 'scripts/check.sh'
               - '!**/*.md'
       - uses: actions/checkout@v7.0.1
         if: steps.paths.outputs.changes != '[]'

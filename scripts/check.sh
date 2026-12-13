@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 if [ "$#" -eq 0 ]; then set -- resolve rust status admission; fi
 for check do
     case "$check" in
+        syntax) sh -n scripts/check.sh ;;
         # New consumers resolve dependencies without the SDK lockfile.
         resolve) cargo update --dry-run ;;
         rust)
