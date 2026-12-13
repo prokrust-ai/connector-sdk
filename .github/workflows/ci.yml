@@ -33,6 +33,9 @@ jobs:
               - 'reference/**'
               - 'scripts/check.sh'
               - '!**/*.md'
+            resolve:
+              - 'Cargo.toml'
+              - 'protocol/Cargo.toml'
             status:
               - 'scripts/{check.sh,*.py}'
               - 'reference/**'
