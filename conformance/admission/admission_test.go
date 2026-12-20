@@ -54,7 +54,7 @@ type request struct {
 
 func providers(t *testing.T) []string {
 	t.Helper()
-	supported := []string{"synthetic", "github", "s3", "gcs", "bigquery", "iceberg", "paimon"}
+	supported := []string{"synthetic", "github", "snowflake", "databricks", "postgres", "adls", "redshift", "s3", "gcs", "bigquery", "iceberg", "paimon"}
 	if provider := os.Getenv("PROKRUST_CONNECTOR_PROVIDER"); provider != "" {
 		if !slices.Contains(supported, provider) {
 			t.Fatalf("unsupported provider %q", provider)
@@ -427,6 +427,10 @@ func TestRenderedOrdinaryConnectionAdmission(t *testing.T) {
 			policies := render(t, provider)
 			group := map[string]string{
 				"synthetic": "sources.prokrust.ai", "github": "sources.prokrust.ai",
+				"snowflake": "sources.prokrust.ai", "databricks": "sources.prokrust.ai",
+				"postgres": "sources.prokrust.ai",
+				"adls":     "azure.sources.prokrust.ai",
+				"redshift": "aws.sources.prokrust.ai",
 				"s3":       "aws.sources.prokrust.ai",
 				"bigquery": "google.sources.prokrust.ai", "gcs": "google.sources.prokrust.ai",
 				"paimon": "apache.sources.prokrust.ai", "iceberg": "apache.sources.prokrust.ai",
