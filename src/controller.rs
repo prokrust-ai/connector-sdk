@@ -398,7 +398,11 @@ impl Controller {
                 status["runtime"]["readyReplicas"] = json!(0);
                 status["runtime"]["releaseVersions"] = json!([]);
                 status["releasedEpoch"] = json!(epoch);
-                status["rootUIDs"] = json!({});
+                // An empty merge patch preserves old UIDs. Delete the field
+                // once, then leave it absent on subsequent disabled sweeps.
+                if let Some(roots) = status.get_mut("rootUIDs") {
+                    *roots = Value::Null;
+                }
                 runtime_ready(&mut status, 0, generation);
             } else if status["runtime"]["serviceUID"].is_string()
                 && status["runtime"]["deploymentUID"].is_string()

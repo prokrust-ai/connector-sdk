@@ -132,3 +132,61 @@ async fn bound_workspace_list_failures_still_reach_the_sweep() {
     assert_eq!(error.reason(), "KUBERNETES_UNAVAILABLE");
     assert_eq!(calls.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn completed_teardown_clears_stale_root_uids_once() {
+    use axum::http::{HeaderMap, Method};
+    use bytes::Bytes;
+
+    let (tx, mut patches) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let service = Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| {
+        let tx = tx.clone();
+        async move {
+            if uri.path().ends_with("/status") {
+                assert_eq!(method, Method::PATCH);
+                assert_eq!(headers["content-type"], "application/merge-patch+json");
+                tx.send(serde_json::from_slice(&body).unwrap()).unwrap();
+                return (StatusCode::OK, json!({"metadata":{}}).to_string());
+            }
+            assert_eq!(method, Method::GET);
+            if uri.path().ends_with("/configmaps/connector-fixture") {
+                let control = json!({"metadata":{}, "data":{
+                    "epoch":"5", "mode":"Disabled", "desiredRelease":"1.0.0", "releaseAllowed":"true"
+                }});
+                return (StatusCode::OK, control.to_string());
+            }
+            // All three physical roots have already been removed.
+            let missing = json!({"status":"Failure","code":404,"reason":"NotFound","message":"gone"});
+            (StatusCode::NOT_FOUND, missing.to_string())
+        }
+    });
+    let (mut controller, _) = controller("connections", &[RETAIL]);
+    controller.client = Client::new(service, "system");
+    let api = Api::namespaced_with(controller.client.clone(), RETAIL, &controller.connection);
+    let ns = serde_json::from_value(namespace(RETAIL, "Ready")).unwrap();
+    let mut connection: DynamicObject = serde_json::from_value(json!({
+        "metadata":{"name":"fixture","uid":"fixture","resourceVersion":"7","finalizers":[FINALIZER]},
+        "status":{"releasedEpoch":5,"runtime":{"admissionEpoch":5,"acceptsNewScans":false},
+            "rootUIDs":{"Deployment":"d","Service":"s","NetworkPolicy":"n"}}
+    })).unwrap();
+    controller
+        .reconcile(&api, &ns, true, connection.clone())
+        .await
+        .unwrap();
+
+    let mut patch = patches.try_recv().unwrap();
+    assert_eq!(patch["metadata"]["resourceVersion"], "7");
+    assert_eq!(patch["status"]["releasedEpoch"], 5);
+    // A merge patch deletes the field only when it is explicitly null.
+    let status = &mut patch["status"];
+    assert_eq!(
+        status.as_object_mut().unwrap().remove("rootUIDs"),
+        Some(Value::Null)
+    );
+    connection.data["status"] = status.take();
+    controller
+        .reconcile(&api, &ns, true, connection)
+        .await
+        .unwrap();
+    assert!(patches.try_recv().is_err());
+}
