@@ -1,5 +1,8 @@
 # Contributing
 
+Follow the [Prokrust contribution guide](https://github.com/prokrust-ai/.github/blob/main/CONTRIBUTING.md)
+for issue triage, review and the `ci/run` label.
+
 Use synthetic data, example identities and local fixtures in tests. Remove
 credentials and operational identifiers from examples. Keep changes to the
 wire contract and controller behavior covered by focused tests.
